@@ -295,6 +295,9 @@ func (c *Camera) temp() float64 {
 	return float64(v) / 10
 }
 
+// startupMs is the extra wait for the first frame after video starts.
+const startupMs = 4500
+
 // waitMs is how long ASIGetVideoData may block: the SDK's own advice is
 // twice the exposure plus 500 ms.
 func waitMs(exp time.Duration) int32 {
@@ -369,7 +372,9 @@ func (c *Camera) oneVideoFrame(exp time.Duration) error {
 	if err := check("ASIStartVideoCapture", asiStartVideoCapture(c.id)); err != nil {
 		return err
 	}
-	err := check("ASIGetVideoData", asiGetVideoData(c.id, unsafe.Pointer(&c.buf[0]), clong(len(c.buf)), waitMs(exp)))
+	// The first frame after a start can take well over 500 ms on a USB 2
+	// ASI120, which timed out about one short day still in eight.
+	err := check("ASIGetVideoData", asiGetVideoData(c.id, unsafe.Pointer(&c.buf[0]), clong(len(c.buf)), waitMs(exp)+startupMs))
 	asiStopVideoCapture(c.id)
 	return err
 }
