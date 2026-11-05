@@ -4,10 +4,13 @@
 //
 //	skycam [-config /etc/skycam/config.json] run          capture and serve (the service)
 //	skycam [-config ...] process -night 20261023          rebuild one night's products
+//	skycam [-config ...] republish [-night 20261023]      rebuild and resend night reports only
 package main
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -49,7 +52,7 @@ import (
 func main() {
 	cfgPath := flag.String("config", "/etc/skycam/config.json", "config file")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: skycam [-config path] run | process -night YYYYMMDD")
+		fmt.Fprintln(os.Stderr, "usage: skycam [-config path] run | process -night YYYYMMDD | republish [-night YYYYMMDD]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -104,6 +107,15 @@ func main() {
 		}
 		_, err = app.proc.Process(ctx, *n)
 		app.wait()
+	case "republish":
+		fs := flag.NewFlagSet("republish", flag.ExitOnError)
+		n := fs.String("night", "", "night date, YYYYMMDD (default: every night still on the Pi)")
+		fs.Parse(flag.Args()[1:])
+		var nights []string
+		if *n != "" {
+			nights = []string{*n}
+		}
+		err = app.republish(ctx, nights)
 	default:
 		flag.Usage()
 		os.Exit(2)
@@ -324,30 +336,75 @@ func (a *app) startAlpaca(ctx context.Context) {
 	go alpaca.StartDiscovery(ctx, port)
 }
 
-// writeReport renders a night's report into its products folder.
+// writeReport builds a night's report and writes it into its products
+// folder as report.json, which the uploader then publishes.
 func (a *app) writeReport(ctx context.Context, res night.Result) (string, error) {
 	frames, err := a.q.FramesForNight(ctx, res.Night)
 	if err != nil {
 		return "", err
 	}
 	events, _ := a.q.EventsForNight(ctx, res.Night)
-	in := report.Input{
-		Night: res.Night, Loc: a.loc, Camera: a.cfg.Camera.Label, Frames: frames, Events: events,
-		TimelapseURL: a.up.TimelapseURL(res),
-	}
-	if in.Camera == "" {
-		in.Camera = "all-sky camera"
-	}
-	if res.Keogram != "" {
-		in.KeogramPath = filepath.Join(res.Dir, res.Keogram)
-	}
-	if res.Startrails != "" {
-		in.StartrailsPath = filepath.Join(res.Dir, res.Startrails)
-	}
-	html, err := report.Render(in)
+	in := report.Input{Night: res.Night, Loc: a.loc, Camera: a.cfg.Camera.Label, Frames: frames, Events: events}
+	in.TimelapseURL, in.PosterURL, in.KeogramURL, in.StartrailsURL = a.up.ProductURLs(res)
+	rep, err := report.Render(in)
 	if err != nil {
 		return "", err
 	}
-	const name = "report.html"
-	return name, fsutil.WriteFileAtomic(filepath.Join(res.Dir, name), html)
+	js, err := json.MarshalIndent(rep, "", " ")
+	if err != nil {
+		return "", err
+	}
+	const name = "report.json"
+	return name, fsutil.WriteFileAtomic(filepath.Join(res.Dir, name), js)
+}
+
+// republish rebuilds the report of each night given (all the nights still
+// on the Pi when nights is empty) from the database and sends it again,
+// without remaking the timelapse or the other products. It is how nights
+// published before the JSON reports reach deepspaceplace.
+func (a *app) republish(ctx context.Context, nights []string) error {
+	if len(nights) == 0 {
+		rows, err := a.q.ListNights(ctx, 1000)
+		if err != nil {
+			return err
+		}
+		for _, n := range rows {
+			nights = append(nights, n.Night)
+		}
+	}
+	var failed int
+	for _, nt := range nights {
+		n, err := a.q.GetNight(ctx, nt)
+		if err != nil {
+			a.log.Warn("republish: no such night", "night", nt, "err", err)
+			failed++
+			continue
+		}
+		res := night.Result{Night: n.Night, Dir: filepath.Join(a.cfg.ProductsDir(), n.Night), Frames: int(n.Frames),
+			Timelapse: n.Timelapse, Keogram: n.Keogram, Startrails: n.Startrails}
+		if _, err := os.Stat(filepath.Join(res.Dir, night.ThumbnailName(n.Night))); err == nil {
+			res.Thumbnail = night.ThumbnailName(n.Night)
+		}
+		name, err := a.writeReport(ctx, res)
+		if err != nil {
+			a.log.Warn("republish: building report", "night", nt, "err", err)
+			failed++
+			continue
+		}
+		res.Report = name
+		if err := a.q.SetNightReport(ctx, db.SetNightReportParams{Report: name, Night: nt}); err != nil {
+			a.log.Warn("republish: recording report", "night", nt, "err", err)
+		}
+		if err := a.up.PublishReport(ctx, res); err != nil {
+			a.log.Warn("republish: publishing", "night", nt, "err", err)
+			failed++
+			continue
+		}
+		a.q.MarkNightPublished(ctx, db.MarkNightPublishedParams{PublishedAt: sql.NullInt64{Int64: time.Now().UnixMilli(), Valid: true}, Night: nt})
+		a.log.Info("republished", "night", nt)
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d nights not republished", failed, len(nights))
+	}
+	return nil
 }

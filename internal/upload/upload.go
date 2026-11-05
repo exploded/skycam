@@ -10,7 +10,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"html"
 	"image"
 	"image/jpeg"
 	"io"
@@ -26,6 +25,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/exploded/nightreport"
 	xdraw "golang.org/x/image/draw"
 
 	"github.com/exploded/skycam/internal/capture"
@@ -306,20 +306,45 @@ func (u *Uploader) shrink(j []byte) []byte {
 	return buf.Bytes()
 }
 
-// NightJSON is what the relay keeps per night for its gallery and the
-// report it publishes to deepspaceplace.
+// NightJSON is what the relay keeps per night for its gallery. The report
+// itself goes to deepspaceplace (PublishReport), not through the relay.
 type NightJSON struct {
 	Night         string `json:"night"`
 	Summary       string `json:"summary"`
-	ReportHTML    string `json:"report_html"`
 	TimelapseURL  string `json:"timelapse_url,omitempty"`
 	KeogramURL    string `json:"keogram_url,omitempty"`
 	StartrailsURL string `json:"startrails_url,omitempty"`
 }
 
-// Night uploads a processed night: products to S3, then the report and
-// gallery entry to the relay. Each half is recorded separately so a retry
-// only redoes what failed.
+func (u *Uploader) siteOn() bool { return u.cfg.Reports.URL != "" && u.cfg.Reports.Key != "" }
+
+// ProductURLs says where a browser will fetch the night's products once
+// they are on S3: the timelapse, its poster still, the keogram and the star
+// trails. Each is "" when the product was not made or S3 is off. The URLs
+// are fixed by the key layout, so the report can name them before the
+// upload finishes.
+func (u *Uploader) ProductURLs(res night.Result) (timelapse, poster, keogram, startrails string) {
+	if u.s3 == nil {
+		return
+	}
+	if res.Timelapse != "" {
+		timelapse = u.PublicURL(u.key("videos", res.Timelapse))
+	}
+	if res.Thumbnail != "" {
+		poster = u.PublicURL(u.key("videos", "thumbnails", "allsky-"+res.Night+".jpg"))
+	}
+	if res.Keogram != "" {
+		keogram = u.PublicURL(u.key("keograms", res.Keogram))
+	}
+	if res.Startrails != "" {
+		startrails = u.PublicURL(u.key("startrails", res.Startrails))
+	}
+	return
+}
+
+// Night uploads a processed night: products to S3, then the report to
+// deepspaceplace and the gallery entry to the relay. Each half is recorded
+// separately so a retry only redoes what failed.
 func (u *Uploader) Night(ctx context.Context, res night.Result) {
 	if u.s3 != nil {
 		var failed bool
@@ -333,34 +358,70 @@ func (u *Uploader) Night(ctx context.Context, res night.Result) {
 			u.q.MarkNightUploaded(ctx, db.MarkNightUploadedParams{UploadedAt: nullNow(), Night: res.Night})
 		}
 	}
-	if u.relayOn() && res.Report != "" {
-		page, err := os.ReadFile(filepath.Join(res.Dir, res.Report))
-		if err != nil {
-			u.log.Warn("reading report", "err", err)
-			return
+	if res.Report == "" || (!u.siteOn() && !u.relayOn()) {
+		return
+	}
+	if err := u.PublishReport(ctx, res); err != nil {
+		u.log.Warn("publishing night report", "night", res.Night, "err", err)
+		return
+	}
+	u.q.MarkNightPublished(ctx, db.MarkNightPublishedParams{PublishedAt: nullNow(), Night: res.Night})
+	u.log.Info("night published", "night", res.Night)
+}
+
+// PublishReport sends the night's report.json to deepspaceplace and its
+// gallery entry to the relay, whichever are configured. It fails if either
+// fails, so the night stays unpublished and CatchUp tries again.
+func (u *Uploader) PublishReport(ctx context.Context, res night.Result) error {
+	body, err := os.ReadFile(filepath.Join(res.Dir, res.Report))
+	if err != nil {
+		return err
+	}
+	var rep nightreport.Report
+	if err := json.Unmarshal(body, &rep); err != nil {
+		return fmt.Errorf("%s is not a JSON report (rebuild it with skycam republish): %w", res.Report, err)
+	}
+	if u.siteOn() {
+		if err := u.putReport(ctx, rep.Night, body); err != nil {
+			return fmt.Errorf("deepspaceplace: %w", err)
 		}
-		n := NightJSON{Night: res.Night, Summary: summary(page), ReportHTML: string(page), TimelapseURL: u.TimelapseURL(res)}
-		if u.s3 != nil {
-			if res.Keogram != "" {
-				n.KeogramURL = u.PublicURL(u.key("keograms", res.Keogram))
-			}
-			if res.Startrails != "" {
-				n.StartrailsURL = u.PublicURL(u.key("startrails", res.Startrails))
-			}
-		}
+	}
+	if u.relayOn() {
+		n := NightJSON{Night: res.Night, Summary: rep.Summary}
+		n.TimelapseURL, _, n.KeogramURL, n.StartrailsURL = u.ProductURLs(res)
 		js, _ := json.Marshal(n)
 		req, err := u.request(ctx, http.MethodPost, "/api/night", bytes.NewReader(js))
 		if err != nil {
-			return
+			return err
 		}
 		req.Header.Set("Content-Type", "application/json")
 		if err := u.do(req, u.http); err != nil {
-			u.log.Warn("publishing report to relay", "night", res.Night, "err", err)
-			return
+			return fmt.Errorf("relay: %w", err)
 		}
-		u.q.MarkNightPublished(ctx, db.MarkNightPublishedParams{PublishedAt: nullNow(), Night: res.Night})
-		u.log.Info("night published", "night", res.Night)
 	}
+	return nil
+}
+
+// putReport is PUT /api/reports/skycam/<night> on deepspaceplace. The site
+// answers a refusal with a one-line reason, which goes into the error.
+func (u *Uploader) putReport(ctx context.Context, night string, body []byte) error {
+	url := strings.TrimRight(u.cfg.Reports.URL, "/") + "/api/reports/skycam/" + night
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+u.cfg.Reports.Key)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := u.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	reason, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("PUT %s: %s: %s", req.URL.Path, resp.Status, strings.TrimSpace(string(reason)))
+	}
+	return nil
 }
 
 // CatchUp retries nights whose upload or publish didn't finish.
@@ -374,8 +435,8 @@ func (u *Uploader) CatchUp(ctx context.Context) {
 	}
 	for _, n := range nights {
 		needS3 := u.s3 != nil && !n.UploadedAt.Valid
-		needRelay := u.relayOn() && !n.PublishedAt.Valid && n.Report != ""
-		if !needS3 && !needRelay {
+		needPublish := (u.siteOn() || u.relayOn()) && !n.PublishedAt.Valid && n.Report != ""
+		if !needS3 && !needPublish {
 			continue
 		}
 		res := night.Result{Night: n.Night, Dir: filepath.Join(u.cfg.ProductsDir(), n.Night), Frames: int(n.Frames),
@@ -388,20 +449,6 @@ func (u *Uploader) CatchUp(ctx context.Context) {
 		}
 		u.Night(ctx, res)
 	}
-}
-
-// summary pulls the report's one-line verdict for the relay's index.
-func summary(page []byte) string {
-	s := string(page)
-	i := strings.Index(s, `<p class="sub">`)
-	if i < 0 {
-		return ""
-	}
-	s = s[i+len(`<p class="sub">`):]
-	if j := strings.Index(s, "</p>"); j >= 0 {
-		s = s[:j]
-	}
-	return strings.TrimSpace(html.UnescapeString(s))
 }
 
 func sleep(ctx context.Context, d time.Duration) {

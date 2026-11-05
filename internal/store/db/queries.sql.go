@@ -362,6 +362,20 @@ func (q *Queries) NightsNotPublished(ctx context.Context) ([]Night, error) {
 	return items, nil
 }
 
+const setNightReport = `-- name: SetNightReport :exec
+UPDATE nights SET report = ? WHERE night = ?
+`
+
+type SetNightReportParams struct {
+	Report string `json:"report"`
+	Night  string `json:"night"`
+}
+
+func (q *Queries) SetNightReport(ctx context.Context, arg SetNightReportParams) error {
+	_, err := q.db.ExecContext(ctx, setNightReport, arg.Report, arg.Night)
+	return err
+}
+
 const startEvent = `-- name: StartEvent :one
 INSERT INTO events (night, kind, started_at, note) VALUES (?, ?, ?, ?) RETURNING id
 `

@@ -63,3 +63,6 @@ UPDATE events SET ended_at = ? WHERE id = ?;
 
 -- name: EventsForNight :many
 SELECT * FROM events WHERE night = ? ORDER BY started_at;
+
+-- name: SetNightReport :exec
+UPDATE nights SET report = ? WHERE night = ?;

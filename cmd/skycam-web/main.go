@@ -1,5 +1,6 @@
 // skycam-web — the relay at skycam.mchugh.au. The observatory Pi pushes its
-// frames and night reports here; you watch from anywhere. See
+// frames and its night list here; you watch from anywhere. The night
+// reports themselves go straight from the Pi to deepspaceplace. See
 // internal/relay for the protocol.
 //
 // Configured from the environment (EnvironmentFile=/var/www/skycam/.env):
@@ -9,8 +10,8 @@
 //	SKYCAM_USER       viewer login (default "james")
 //	SKYCAM_PASSWORD   viewer password
 //	DATA_DIR          latest frame and night list (default ./data)
-//	REPORT_DIR        deepspaceplace's reports/skycam folder ("" to skip)
-//	REPORT_BASE_URL   where those reports are served
+//	REPORT_BASE_URL   where the night reports are served
+//	                  (default https://deepspaceplace.com/reports/)
 //	MONITOR_URL, MONITOR_API_KEY   ship WARN+ logs to monitor
 package main
 
@@ -59,8 +60,7 @@ func main() {
 		User:          env("SKYCAM_USER", "james"),
 		Password:      os.Getenv("SKYCAM_PASSWORD"),
 		DataDir:       env("DATA_DIR", "data"),
-		ReportDir:     os.Getenv("REPORT_DIR"),
-		ReportBaseURL: os.Getenv("REPORT_BASE_URL"),
+		ReportBaseURL: env("REPORT_BASE_URL", "https://deepspaceplace.com/reports/"),
 		Loc:           loc,
 		Log:           log,
 	}

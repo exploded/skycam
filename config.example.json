@@ -94,6 +94,10 @@
     "live_width": 960,
     "live_quality": 70
   },
+  "reports": {
+    "url": "https://deepspaceplace.com",
+    "key": "CHANGE-ME (same as REPORT_KEY_SKYCAM in deepspaceplace's .env)"
+  },
   "alpaca": {
     "listen": ":11111",
     "discovery": true,

@@ -272,7 +272,14 @@ func (s *Server) nights(w http.ResponseWriter, r *http.Request) {
 				}
 				return "/products/" + n.Night + "/" + f
 			}
-			row.Timelapse, row.Keogram, row.Startrails, row.Report = link(n.Timelapse), link(n.Keogram), link(n.Startrails), link(n.Report)
+			row.Timelapse, row.Keogram, row.Startrails = link(n.Timelapse), link(n.Keogram), link(n.Startrails)
+			switch {
+			case n.PublishedAt.Valid && s.Cfg.Reports.URL != "":
+				// Published: the report is a page on deepspaceplace.
+				row.Report = strings.TrimRight(s.Cfg.Reports.URL, "/") + "/reports/" + n.Night[:4] + "-" + n.Night[4:6] + "-" + n.Night[6:]
+			default:
+				row.Report = link(n.Report) // the local report.json
+			}
 			rows = append(rows, row)
 			seen[n.Night] = true
 		}

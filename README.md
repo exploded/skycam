@@ -26,7 +26,7 @@ The repo builds two programs:
 | Program | Runs on | Does |
 |---|---|---|
 | `skycam` | The Pi, port 80 | Capture, analysis, products, local web UI, uploads |
-| `skycam-web` | The Linode, port 8996 | Relay: latest frame, live stream, night list, report publishing |
+| `skycam-web` | The Linode, port 8996 | Relay: latest frame, live stream, night list |
 
 Neither uses cgo. `skycam` loads ZWO's `libASICamera2.so` at run time with
 [purego](https://github.com/ebitengine/purego), so both programs cross-compile
@@ -144,8 +144,22 @@ The first deploy provisions the Pi, and later deploys update it.
 6. In monitor, add an uptime check on https://skycam.mchugh.au/health/pi. It
    fails when the Pi hasn't been heard from for 10 minutes.
 
-The relay writes night reports to `/var/www/deepspaceplace/reports/skycam/`,
-which deepspaceplace serves at https://www.deepspaceplace.com/reports/skycam/.
+## Night reports
+
+At dawn the Pi builds the night's report as JSON (`products/<night>/report.json`,
+in the `github.com/exploded/nightreport` format) and sends it with
+`PUT https://deepspaceplace.com/api/reports/skycam/<YYYY-MM-DD>`, using the
+`reports.key` from `config.json` (the same value as `REPORT_KEY_SKYCAM` in
+deepspaceplace's `.env`). deepspaceplace renders it at
+https://deepspaceplace.com/reports/YYYY-MM-DD, beside skyq's imaging report for
+the same night. The relay keeps only the night list for its `/nights` page.
+
+To rebuild and resend reports without remaking the timelapse:
+
+```bash
+sudo -u skycam skycam -config /etc/skycam/config.json republish             # every night still on the Pi
+sudo -u skycam skycam -config /etc/skycam/config.json republish -night 20261104
+```
 
 ## How the live view works
 

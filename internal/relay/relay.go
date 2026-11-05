@@ -23,11 +23,11 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/exploded/skycam/internal/fsutil"
-	"github.com/exploded/skycam/internal/report"
 	"github.com/exploded/skycam/internal/upload"
 )
 
@@ -42,10 +42,8 @@ type Config struct {
 	User     string // viewer login
 	Password string
 	DataDir  string // latest frame, nights.json
-	// ReportDir is deepspaceplace's reports/skycam folder; empty skips
-	// publishing there.
-	ReportDir string
-	// ReportBaseURL is where those reports are read, for links.
+	// ReportBaseURL is where the night reports are read, for links:
+	// deepspaceplace's /reports/. The Pi publishes them there itself.
 	ReportBaseURL string
 	Loc           *time.Location
 	Log           *slog.Logger
@@ -53,7 +51,7 @@ type Config struct {
 
 const (
 	maxFrame    = 8 << 20
-	maxNight    = 32 << 20
+	maxNight    = 1 << 20
 	liveLinger  = 30 * time.Second // keep asking for live this long after the last viewer
 	piStaleSecs = 600
 )
@@ -259,14 +257,6 @@ func (s *Server) postNight(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad night", http.StatusBadRequest)
 		return
 	}
-	if s.cfg.ReportDir != "" && n.ReportHTML != "" {
-		if err := fsutil.WriteFileAtomic(filepath.Join(s.cfg.ReportDir, reportName(n.Night)), []byte(n.ReportHTML)); err != nil {
-			s.cfg.Log.Error("publishing report", "night", n.Night, "err", err)
-			http.Error(w, "could not publish report", http.StatusInternalServerError)
-			return
-		}
-	}
-	n.ReportHTML = "" // published; no need to keep a second copy
 	s.mu.Lock()
 	s.nights[n.Night] = n
 	js, _ := json.MarshalIndent(s.nights, "", " ")
@@ -274,17 +264,13 @@ func (s *Server) postNight(w http.ResponseWriter, r *http.Request) {
 	if err := fsutil.WriteFileAtomic(filepath.Join(s.cfg.DataDir, "nights.json"), js); err != nil {
 		s.cfg.Log.Warn("saving nights", "err", err)
 	}
-	if err := s.writeIndex(); err != nil {
-		s.cfg.Log.Warn("writing report index", "err", err)
-	}
 	s.cfg.Log.Info("night published", "night", n.Night)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// reportName is skyq's naming (2026-10-23.html), so the two sets of
-// reports sort the same way.
-func reportName(night string) string {
-	return night[:4] + "-" + night[4:6] + "-" + night[6:] + ".html"
+// reportPath is the night's page on deepspaceplace: /reports/2026-10-23.
+func reportPath(night string) string {
+	return night[:4] + "-" + night[4:6] + "-" + night[6:]
 }
 
 func (s *Server) sortedNights() []upload.NightJSON {
@@ -296,21 +282,6 @@ func (s *Server) sortedNights() []upload.NightJSON {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Night > out[j].Night })
 	return out
-}
-
-func (s *Server) writeIndex() error {
-	if s.cfg.ReportDir == "" {
-		return nil
-	}
-	var entries []report.IndexEntry
-	for _, n := range s.sortedNights() {
-		entries = append(entries, report.IndexEntry{Night: n.Night, Href: reportName(n.Night), Summary: n.Summary})
-	}
-	html, err := report.RenderIndex(entries, s.cfg.Loc)
-	if err != nil {
-		return err
-	}
-	return fsutil.WriteFileAtomic(filepath.Join(s.cfg.ReportDir, "index.html"), html)
 }
 
 // Viewer pages.
@@ -463,7 +434,7 @@ func (s *Server) nightsPage(w http.ResponseWriter, r *http.Request) {
 			rr.Date = t.Format("Mon 2 Jan 2006")
 		}
 		if s.cfg.ReportBaseURL != "" {
-			rr.Report = s.cfg.ReportBaseURL + reportName(n.Night)
+			rr.Report = strings.TrimRight(s.cfg.ReportBaseURL, "/") + "/" + reportPath(n.Night)
 		}
 		rows = append(rows, rr)
 	}

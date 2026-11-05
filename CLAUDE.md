@@ -17,8 +17,10 @@ from: phases M0–M6 (M5 native USB driver and M6 meteors are not built).
   N.I.N.A.'s Advanced API
 - `internal/night` — dawn products (keogram, startrails, ffmpeg timelapse),
   retention, catch-up
-- `internal/report` — self-contained HTML report; `svg.go` and `report.css`
-  are copied from skyq and must stay in step with skyq's `design/CHARTS.md`
+- `internal/report` — builds the night report as a `nightreport.Report`
+  (JSON). deepspaceplace draws it; the chart code, CSS and CHARTS.md live in
+  `github.com/exploded/nightreport`. `internal/upload` PUTs it to
+  deepspaceplace's `/api/reports/skycam/<night>`
 - `internal/web` — the Pi UI and sky API; `internal/relay` — the relay.
   `/settings` (settings.go) edits the config with no login, home network
   only (`localOnly`: private client, local Host name, same Origin)

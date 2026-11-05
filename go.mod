@@ -8,6 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.114.5
 	github.com/ebitengine/purego v0.11.2
 	github.com/exploded/monitor v0.0.0-20260902040945-7be48f0fc28e
+	github.com/exploded/nightreport v0.0.0-20261105074404-5b164afab5e3
 	golang.org/x/image v0.45.0
 	modernc.org/sqlite v1.58.0
 )

@@ -18,8 +18,8 @@ import (
 
 func newTest(t *testing.T) (*httptest.Server, Config) {
 	t.Helper()
-	cfg := Config{Token: "tok", User: "james", Password: "pw", DataDir: t.TempDir(), ReportDir: t.TempDir(),
-		ReportBaseURL: "https://www.deepspaceplace.com/reports/skycam/", Loc: time.UTC,
+	cfg := Config{Token: "tok", User: "james", Password: "pw", DataDir: t.TempDir(),
+		ReportBaseURL: "https://deepspaceplace.com/reports/", Loc: time.UTC,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	s, err := New(cfg)
 	if err != nil {
@@ -119,19 +119,23 @@ func TestDemandWakesOnViewer(t *testing.T) {
 	}
 }
 
-func TestNightPublishesReport(t *testing.T) {
+func TestNightListsReport(t *testing.T) {
 	srv, cfg := newTest(t)
-	n, _ := json.Marshal(upload.NightJSON{Night: "20261023", Summary: "Clear all night", ReportHTML: "<html><body>report</body></html>",
+	n, _ := json.Marshal(upload.NightJSON{Night: "20261023", Summary: "Clear all night",
 		TimelapseURL: "https://bucket.s3.amazonaws.com/skycam/nights/20261023/allsky-20261023.mp4"})
 	if r := do(t, "POST", srv.URL+"/api/night", "pi", n, nil); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("post night: %d", r.StatusCode)
 	}
-	if b, err := os.ReadFile(filepath.Join(cfg.ReportDir, "2026-10-23.html")); err != nil || !strings.Contains(string(b), "report") {
-		t.Fatalf("report not published: %v", err)
+	if _, err := os.Stat(filepath.Join(cfg.DataDir, "nights.json")); err != nil {
+		t.Fatalf("night list not saved: %v", err)
 	}
-	idx, _ := os.ReadFile(filepath.Join(cfg.ReportDir, "index.html"))
-	if !strings.Contains(string(idx), "2026-10-23.html") || !strings.Contains(string(idx), "Clear all night") {
-		t.Fatalf("index: %s", idx)
+	r := do(t, "GET", srv.URL+"/nights", "viewer", nil, nil)
+	page, _ := io.ReadAll(r.Body)
+	r.Body.Close()
+	for _, want := range []string{`href="https://deepspaceplace.com/reports/2026-10-23"`, "Clear all night"} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("nights page lacks %s", want)
+		}
 	}
 	bad, _ := json.Marshal(upload.NightJSON{Night: "../../x"})
 	if r := do(t, "POST", srv.URL+"/api/night", "pi", bad, nil); r.StatusCode != http.StatusBadRequest {

@@ -26,6 +26,7 @@ var Locked = []string{
 	"timelapse.ffmpeg", // a program to run
 	"s3.",
 	"relay.url", "relay.token",
+	"reports.",
 	"alpaca.listen",
 	"openweathermap.api_key",
 	"monitor_url", "monitor_api_key",
@@ -34,7 +35,7 @@ var Locked = []string{
 // Secret keys are shown only as set or not set.
 var Secret = []string{
 	"images_password", "s3.access_key_id", "s3.secret_access_key",
-	"relay.token", "openweathermap.api_key", "monitor_api_key",
+	"relay.token", "reports.key", "openweathermap.api_key", "monitor_api_key",
 }
 
 // IsLocked reports whether key may only be set in config.json.

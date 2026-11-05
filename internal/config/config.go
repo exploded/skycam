@@ -196,6 +196,14 @@ type Relay struct {
 	LiveQuality int      `json:"live_quality"` // JPEG quality of those frames
 }
 
+// Reports is where the night report is published: deepspaceplace.com's
+// report API, PUT /api/reports/skycam/<night>. An empty URL or key skips
+// publishing; the report is still written beside the night's products.
+type Reports struct {
+	URL string `json:"url"` // https://deepspaceplace.com (not www: it redirects, and a redirected PUT loses its body)
+	Key string `json:"key"` // REPORT_KEY_SKYCAM in deepspaceplace's .env
+}
+
 // Alpaca serves the camera as an ASCOM Alpaca ObservingConditions device,
 // so N.I.N.A. can read cloud cover from the Pi. Advisory only.
 type Alpaca struct {
@@ -252,6 +260,7 @@ type Config struct {
 	Live        Live           `json:"live"`
 	S3          S3             `json:"s3"`
 	Relay       Relay          `json:"relay"`
+	Reports     Reports        `json:"reports"`
 	Alpaca      Alpaca         `json:"alpaca"`
 	Weather     OpenWeatherMap `json:"openweathermap"`
 
@@ -355,6 +364,7 @@ func Default() Config {
 			LiveWidth:   960,
 			LiveQuality: 70,
 		},
+		Reports: Reports{URL: "https://deepspaceplace.com"},
 		Alpaca:  Alpaca{Listen: ":11111", Discovery: true, MaxAge: Duration(5 * time.Minute)},
 		Weather: OpenWeatherMap{Interval: Duration(10 * time.Minute), MaxAge: Duration(30 * time.Minute)},
 	}
@@ -416,6 +426,9 @@ func (c Config) validate() error {
 	}
 	if c.Relay.URL != "" && c.Relay.Token == "" {
 		errs = append(errs, "relay: token is required when url is set")
+	}
+	if c.Reports.Key != "" && !strings.HasPrefix(c.Reports.URL, "https://") {
+		errs = append(errs, "reports: url must be https:// when key is set")
 	}
 	if c.Latitude < -90 || c.Latitude > 90 || c.Longitude < -180 || c.Longitude > 180 {
 		errs = append(errs, "latitude must be within ±90 and longitude within ±180")

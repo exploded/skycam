@@ -7,7 +7,6 @@ set -e
 APP_DIR="/var/www/skycam"
 SERVICE="skycam"
 PORT=8996
-REPORT_DIR="/var/www/deepspaceplace/reports/skycam"
 
 echo "=== skycam-web - server setup ==="
 
@@ -16,13 +15,7 @@ mkdir -p "$APP_DIR/data"
 chown -R www-data:www-data "$APP_DIR"
 echo "[ok] $APP_DIR"
 
-# 2. deepspaceplace report folder. www-data owns it, as deepspaceplace's
-# own deploy chowns its tree to www-data on every ship.
-mkdir -p "$REPORT_DIR"
-chown www-data:www-data "$REPORT_DIR"
-echo "[ok] $REPORT_DIR"
-
-# 3. Environment file
+# 2. Environment file
 ENV_FILE="$APP_DIR/.env"
 if [ -f "$ENV_FILE" ]; then
     echo "[ok] $ENV_FILE already exists (not overwriting)"
@@ -36,8 +29,9 @@ SKYCAM_TOKEN=
 SKYCAM_USER=james
 SKYCAM_PASSWORD=
 DATA_DIR=$APP_DIR/data
-REPORT_DIR=$REPORT_DIR
-REPORT_BASE_URL=https://www.deepspaceplace.com/reports/skycam/
+# Where the night list links each night's report. The Pi publishes the
+# reports to deepspaceplace itself.
+REPORT_BASE_URL=https://deepspaceplace.com/reports/
 # Monitor portal (copy the key line from another app's .env)
 MONITOR_URL=https://monitor.mchugh.au
 MONITOR_API_KEY=
@@ -47,7 +41,7 @@ ENV_TEMPLATE
     echo "[ok] created $ENV_FILE - fill in the token, password and monitor key"
 fi
 
-# 4. systemd unit
+# 3. systemd unit
 cat > "/etc/systemd/system/$SERVICE.service" << UNIT
 [Unit]
 Description=skycam-web (observatory all-sky relay)
@@ -74,12 +68,12 @@ UNIT
 systemctl daemon-reload
 echo "[ok] /etc/systemd/system/$SERVICE.service"
 
-# 5. Deploy script
+# 4. Deploy script
 curl -fsSL "https://raw.githubusercontent.com/exploded/skycam/main/scripts/deploy-skycam" -o /usr/local/bin/deploy-skycam
 chmod 755 /usr/local/bin/deploy-skycam
 echo "[ok] /usr/local/bin/deploy-skycam"
 
-# 6. Sudoers
+# 5. Sudoers
 cat > /etc/sudoers.d/skycam-deploy << 'EOF2'
 deploy ALL=(ALL) NOPASSWD: /usr/local/bin/deploy-skycam
 deploy ALL=(ALL) NOPASSWD: /usr/bin/systemctl stop skycam

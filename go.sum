@@ -28,6 +28,8 @@ github.com/ebitengine/purego v0.11.2 h1:WWiTx8rD8zYdOwSj8O/NiNbsOvSAgJMTlyV1XlbU
 github.com/ebitengine/purego v0.11.2/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
 github.com/exploded/monitor v0.0.0-20260902040945-7be48f0fc28e h1:f9LpQsi4fx8FsmI/b6aA9yj6P2eAl4IO5LskMqDojLU=
 github.com/exploded/monitor v0.0.0-20260902040945-7be48f0fc28e/go.mod h1:Q4NGbOr2LI6bisEzQbzuhpQMo6GyQcmlJu+WIw2kmh0=
+github.com/exploded/nightreport v0.0.0-20261105074404-5b164afab5e3 h1:H4DdNoEdvgXgbML5YNZMh/dLviVsfeIuDPj4u2oa+xI=
+github.com/exploded/nightreport v0.0.0-20261105074404-5b164afab5e3/go.mod h1:BrxqAYcjht8RtrTSC2xcj4ZOmXbLsqBt6mARR9ggd8w=
 github.com/google/pprof v0.0.0-20260802141513-ef3492d7dac3 h1:LMLX+LgTNWpfvCBdFebv6EsYotImrt/Ppc5cXIriCSo=
 github.com/google/pprof v0.0.0-20260802141513-ef3492d7dac3/go.mod h1:jl5iWTm0/hd5PjEYEOuwAJ57L/CibdZfrqZ5XA5GrCk=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
