@@ -22,6 +22,10 @@ from: phases M0–M6 (M5 native USB driver and M6 meteors are not built).
   `github.com/exploded/nightreport`. `internal/upload` PUTs it to
   deepspaceplace's `/api/reports/skycam/<night>`
 - `internal/web` — the Pi UI and sky API; `internal/relay` — the relay.
+  Viewers sign in on `/login` and get a year-long HMAC-signed cookie
+  (`auth.go`), keyed from the token and login, so there is no session store.
+  Basic auth is still accepted but never challenged: a `WWW-Authenticate`
+  brings back the popup iOS Safari kept forgetting.
   `/settings` (settings.go) edits the config with no login, home network
   only (`localOnly`: private client, local Host name, same Origin)
 - `internal/alpaca` — ObservingConditions device and discovery responder

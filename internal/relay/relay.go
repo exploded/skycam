@@ -2,7 +2,8 @@
 // observatory be watched from anywhere without opening a port at home.
 // The Pi pushes to it (frames, live frames, night reports) over HTTPS with
 // a bearer token, and long-polls it to learn when someone wants the live
-// view. Viewers log in with basic auth.
+// view. Viewers sign in at /login and stay signed in for a year through a
+// signed cookie (auth.go); basic auth is still accepted from scripts.
 package relay
 
 import (
@@ -59,6 +60,7 @@ const (
 type Server struct {
 	cfg   Config
 	pages map[string]*template.Template
+	key   []byte // signs the session cookie
 
 	mu       sync.Mutex
 	latest   []byte
@@ -72,7 +74,7 @@ type Server struct {
 }
 
 func New(cfg Config) (*Server, error) {
-	s := &Server{cfg: cfg, viewers: map[chan []byte]struct{}{}, wake: make(chan struct{}), nights: map[string]upload.NightJSON{}}
+	s := &Server{cfg: cfg, key: sessionKey(cfg), viewers: map[chan []byte]struct{}{}, wake: make(chan struct{}), nights: map[string]upload.NightJSON{}}
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		return nil, err
 	}
@@ -90,7 +92,7 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	s.pages = map[string]*template.Template{}
-	for _, p := range []string{"home", "live", "nights"} {
+	for _, p := range []string{"home", "live", "nights", "login"} {
 		c, _ := base.Clone()
 		if s.pages[p], err = c.ParseFS(templateFS, "templates/"+p+".html"); err != nil {
 			return nil, err
@@ -111,6 +113,13 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/live", s.pi(http.HandlerFunc(s.postLive)))
 	mux.Handle("GET /api/demand", s.pi(http.HandlerFunc(s.demand)))
 	mux.Handle("POST /api/night", s.pi(http.HandlerFunc(s.postNight)))
+
+	// Signing in. Cross-origin protection turns away a form posted from
+	// another site.
+	cop := http.NewCrossOriginProtection()
+	mux.HandleFunc("GET /login", s.loginPage)
+	mux.Handle("POST /login", cop.Handler(http.HandlerFunc(s.login)))
+	mux.Handle("POST /logout", cop.Handler(http.HandlerFunc(s.logout)))
 
 	// Viewers.
 	view := func(h http.HandlerFunc) http.Handler { return s.viewer(h) }
@@ -134,21 +143,6 @@ func (s *Server) pi(next http.Handler) http.Handler {
 		s.mu.Lock()
 		s.seen = time.Now()
 		s.mu.Unlock()
-		next.ServeHTTP(w, r)
-	})
-}
-
-func (s *Server) viewer(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, p, ok := r.BasicAuth()
-		if s.cfg.Password == "" || !ok ||
-			subtle.ConstantTimeCompare([]byte(u), []byte(s.cfg.User)) != 1 ||
-			subtle.ConstantTimeCompare([]byte(p), []byte(s.cfg.Password)) != 1 {
-			w.Header().Set("WWW-Authenticate", `Basic realm="skycam"`)
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -325,6 +319,10 @@ func ago(d time.Duration) string {
 }
 
 func (s *Server) render(w http.ResponseWriter, page, name string, data any) {
+	s.renderStatus(w, http.StatusOK, page, name, data)
+}
+
+func (s *Server) renderStatus(w http.ResponseWriter, status int, page, name string, data any) {
 	var buf bytes.Buffer
 	if err := s.pages[page].ExecuteTemplate(&buf, name, data); err != nil {
 		s.cfg.Log.Error("template", "page", page, "err", err)
@@ -332,6 +330,7 @@ func (s *Server) render(w http.ResponseWriter, page, name string, data any) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	buf.WriteTo(w)
 }
 

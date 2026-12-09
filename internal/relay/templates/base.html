@@ -49,14 +49,26 @@ th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--bor
 th { color: var(--muted); font-weight: 600; font-size: 13px; }
 td a { color: var(--accent); text-decoration: none; margin-right: 10px; }
 .note { color: var(--muted); font-size: 14px; }
+nav form { margin: 0; }
+nav .link { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); cursor: pointer; }
+nav .link:hover { color: var(--text); }
+.login { max-width: 360px; margin: 40px auto; display: grid; gap: 14px; }
+.login p { margin: 0; }
+.login label { display: grid; gap: 4px; color: var(--muted); font-size: 14px; }
+/* 16px stops iOS zooming in on focus. */
+.login input { font: inherit; font-size: 16px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+.login .btn { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
 </style>
 </head>
 <body>
 <nav>
   <span class="brand">Observatory</span>
+  {{- if not .Login}}
   <a href="/">Now</a>
   <a href="/live">Live</a>
   <a href="/nights">Nights</a>
+  <form method="post" action="/logout"><button class="link" type="submit">Sign out</button></form>
+  {{- end}}
 </nav>
 <main>
 {{block "content" .}}{{end}}

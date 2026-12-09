@@ -144,6 +144,13 @@ The first deploy provisions the Pi, and later deploys update it.
 6. In monitor, add an uptime check on https://skycam.mchugh.au/health/pi. It
    fails when the Pi hasn't been heard from for 10 minutes.
 
+Viewers sign in on the site's own page, so a password manager can fill it, and
+a cookie keeps each browser signed in for a year from its last visit. Deploys and
+restarts don't sign anyone out; changing `SKYCAM_USER`, `SKYCAM_PASSWORD` or
+`SKYCAM_TOKEN` signs out every device. An iPhone Home Screen shortcut keeps its
+own cookies, so it needs one sign-in of its own. Scripts can still send basic
+auth (`curl -u james:… https://skycam.mchugh.au/image.jpg`).
+
 ## Night reports
 
 At dawn the Pi builds the night's report as JSON (`products/<night>/report.json`,

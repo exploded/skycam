@@ -1,0 +1,12 @@
+{{define "content"}}<form class="panel login" method="post" action="/login">
+  <h2>Sign in</h2>
+  {{with .Error}}<p class="bad">{{.}}</p>{{end}}
+  <input type="hidden" name="next" value="{{.Next}}">
+  <label>Username
+    <input name="username" value="{{.User}}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+  </label>
+  <label>Password
+    <input type="password" name="password" autocomplete="current-password" required>
+  </label>
+  <button class="btn" type="submit">Sign in</button>
+</form>{{end}}

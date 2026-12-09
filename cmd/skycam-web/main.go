@@ -8,7 +8,8 @@
 //	PORT              listen port on 127.0.0.1 (default 8996)
 //	SKYCAM_TOKEN      bearer token the Pi sends
 //	SKYCAM_USER       viewer login (default "james")
-//	SKYCAM_PASSWORD   viewer password
+//	SKYCAM_PASSWORD   viewer password. Changing either (or SKYCAM_TOKEN)
+//	                  signs every device out.
 //	DATA_DIR          latest frame and night list (default ./data)
 //	REPORT_BASE_URL   where the night reports are served
 //	                  (default https://deepspaceplace.com/reports/)
