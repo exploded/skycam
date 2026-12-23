@@ -59,7 +59,7 @@ button.btn { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
           {{else if .Options}}<select id="{{.ID}}" name="{{.Key}}" data-default="{{.Default}}">{{$v := .Value}}{{range .Options}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}</select>
           {{else if eq .Kind "rects"}}<textarea id="{{.ID}}" name="{{.Key}}" rows="3" spellcheck="false" data-default="{{.Default}}">{{.Value}}</textarea>
           {{else}}<input type="text" id="{{.ID}}" name="{{.Key}}" value="{{.Value}}" spellcheck="false" autocomplete="off"{{if or (eq .Kind "int") (eq .Kind "float")}} inputmode="decimal"{{end}} data-default="{{.Default}}">{{end}}
-          {{if .Check}}<button type="button" class="small" hx-post="/settings/check" hx-vals='{"source": "{{.Check}}"}' hx-target="#{{.ID}}-result">Check</button>{{end}}
+          {{if .Check}}<button type="button" class="small" hx-post="/settings/check" hx-vals='{"source": "{{.Check}}"}' hx-target="#{{.ID}}-result" hx-disable="this">Check</button>{{end}}
           <span class="def">{{if .Changed}}<button type="button" class="small" data-reset="{{.ID}}" title="Default: {{.Default}}">Use default</button>{{else}}default{{end}}</span>
         </div>
         {{if .Error}}<div class="err">{{.Error}}</div>{{end}}
